@@ -4,7 +4,8 @@
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
-    "test": "node scripts/smoke.mjs"
+    "test": "node scripts/smoke.mjs",
+    "test:wake": "node scripts/wake-acceptance.mjs"
   },
   "dsh": {
     "bundle": {
@@ -58,6 +59,7 @@
   "files": [
     "lib",
     "bridge",
+    "scripts/wake-acceptance.mjs",
     "!bridge/data",
     "cordis.patch.yml",
     "package.json",

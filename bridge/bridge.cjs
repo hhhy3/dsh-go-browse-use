@@ -1014,7 +1014,13 @@ function startBridge(opts) {
       const safe = body.ok ? sanitizeResult(String(rec.cmd || ''), body.data, rec.args) : undefined;
       /* 结果回来：把刚才那条 pending 补成最终状态（同一位置改写，不追加两条） */
       settleLog(rec.id, body.ok, body.ok ? '完成' : String(body.error || '失败'));
-      rec.res(body.ok ? { ok: true, data: safe } : { ok: false, error: body.error || 'unknown' });
+      if (body.ok) {
+        rec.res({ ok: true, data: safe });
+      } else {
+        const result = { ok: false, error: body.error || 'unknown' };
+        if (typeof body.code === 'string' && body.code) result.code = body.code;
+        rec.res(result);
+      }
       return;
     }
 
