@@ -5,7 +5,8 @@
   "main": "lib/index.js",
   "scripts": {
     "test": "node scripts/smoke.mjs",
-    "test:wake": "node scripts/wake-acceptance.mjs"
+    "test:wake": "node scripts/wake-acceptance.mjs",
+    "test:ci": "node --check lib/index.js && node --check bridge/bridge.cjs && node scripts/test-policy.mjs && node scripts/test-wake-acceptance.mjs"
   },
   "dsh": {
     "bundle": {

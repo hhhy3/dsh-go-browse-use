@@ -345,6 +345,7 @@ function startBridge(opts) {
     sid: null,
     served: 0,
     polling: false,
+    foreground: false,
     /* 已下发给扩展、还没回结果的命令数。与 polling 分开记：
      * polling 只表示「长轮询正挂着」，命令执行期间 polling=false 是正常的，
      * 之前用 polling 一个标志兼判两件事，执行超时被误报成「扩展被挂起」，
@@ -522,6 +523,7 @@ function startBridge(opts) {
       version: VERSION,
       online: isOnline(),
       polling: !!state.polling,
+      foreground: !!state.foreground,
       paired: Object.keys(TOKENS).length,
       served: state.served,
       queued: state.queue.length,
@@ -941,6 +943,8 @@ function startBridge(opts) {
       if (ev) state.extVer = String(ev).slice(0, 16);
       const en = url.searchParams.get('n');
       if (en) state.extName = String(en).slice(0, 40);
+      const fg = url.searchParams.get('fg');
+      if (fg === '1' || fg === '0') state.foreground = fg === '1';
       /* 给实例起个人能看懂的名字：浏览器 + 版本 + 配对日期。
        * 只改「未命名/旧 ff- 前缀」的，手工重命名过的不覆盖。 */
       const bare = String(req.headers['x-bb-token'] || '');
