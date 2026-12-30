@@ -14,7 +14,7 @@ The plugin runs a bridge service in the dsh-go engine and registers the `browser
 
 | Component | Version | Distribution |
 |---|---|---|
-| Plugin (engine side) | 1.16.0 | npm `dsh-go-browse-use`; the legacy offline package in `plugin/` is still 1.13.0 |
+| Plugin (engine side) | 1.16.1 | npm `dsh-go-browse-use`; the legacy offline package in `plugin/` is still 1.13.0 |
 | Firefox extension | 1.15.0 | Firefox Add-ons; packages in `extensions/` |
 | Chromium extension | 1.15.0 | Edge Add-ons; packages in `extensions/` |
 

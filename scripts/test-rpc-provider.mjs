@@ -155,6 +155,23 @@ health = { authorized: false, auth: 'bad-token', pkg: 'com.chrome.beta', version
 const bad = await provider.health()
 assert.equal(bad.online, false)
 assert.equal(bad.error, 'bad-token')
+assert.equal(bad.paired, 1, 'offline RPC with an existing token stays paired')
+assert.equal(bad.polling, false)
+
+/* A background-frozen Chrome accepts no health reply; the plugin must treat
+ * it as an offline paired Chromix (wakeable), not as an unpaired browser. */
+const frozen = createRpcProvider({
+  tokensFile,
+  sanitize: () => ({ ok: true }),
+  fetchImpl: async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }) },
+  portFor: () => port,
+})
+const frozenHealth = await frozen.health()
+assert.equal(frozenHealth.online, false)
+assert.equal(frozenHealth.paired, 1)
+assert.equal(frozenHealth.polling, false)
+assert.equal(frozenHealth.error, 'timeout')
+assert.equal(frozenHealth.extPackage, 'com.chrome.beta')
 
 /* Without a B1 token the provider reports offline instead of crashing. */
 fs.writeFileSync(tokensFile, JSON.stringify({}))
