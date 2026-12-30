@@ -122,6 +122,24 @@ try {
   assert.equal(meta.ver, '1.16.0')
   assert.equal(meta.pkg, 'com.chrome.beta')
 
+  /* Chromix uses this marker to self-heal tokens minted by older plugins. */
+  const listing = await new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1', port, path: '/tokens', method: 'GET',
+      headers: { 'x-bb-token': rotated.json.token },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve(JSON.parse(text)))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  const current = listing.tokens.find((t) => t.current === true)
+  assert.ok(current, 'listing marks the calling token')
+  assert.equal(current.pkg, 'com.chrome.beta')
+
   const second = await pair()
   assert.equal(second.status, 403, 'a successful window pairing must close the window')
 

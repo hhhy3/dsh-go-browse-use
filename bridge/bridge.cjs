@@ -930,9 +930,11 @@ function startBridge(opts) {
     if (p === '/paircode' && req.method === 'GET') return send(res, 200, currentPairCode());
 
     if (p === '/tokens' && req.method === 'GET') {
+      const authTok = String(req.headers['x-bb-token'] || '');
       const list = Object.entries(TOKENS).map(([tok, m]) => ({
         token: tok.slice(0, 10) + '…', sid: m.sid, label: m.label, createdAt: m.createdAt,
         browser: m.browser || '', ver: m.ver || '', pkg: m.pkg || '',
+        current: tok === authTok,
         online: isOnline() && state.lastPollToken === tok,
       }));
       return send(res, 200, { count: list.length, tokens: list });
