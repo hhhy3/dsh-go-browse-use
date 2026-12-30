@@ -8,7 +8,7 @@ The plugin runs a bridge service in the dsh-go engine and registers the `browser
 
 > **Android Chrome (A1):** with Chromix's virtual extension, no separate browser extension is needed inside Chrome. After enabling the bridge in the DSH Go plugin panel, tap **Auto-pair** once and Chromix connects automatically; the pairing window closes after one successful pairing. Pairing codes remain for desktop browser extensions.
 >
-> **Chrome channels:** stable, Beta and Dev (`com.android.chrome` / `com.chrome.beta` / `com.chrome.dev`) are supported. Chromix reports its actual package in the extension heartbeat, so wake prefers the same channel; if several are installed, the last successfully woken channel is remembered.
+> **Chrome channels:** wake targets include stable, Beta and Dev (`com.android.chrome` / `com.chrome.beta` / `com.chrome.dev`). Chromix reports its actual package in the extension heartbeat, so wake prefers the same channel; if several are installed, the last successfully woken channel is remembered. Auto-wake applies to the Chromix virtual extension only; Firefox and desktop extensions do not trigger Chrome wake on the phone. Full Chromix adaptation remains based on Chrome Stable.
 
 ## Components
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { STARTUP_RETRY_DELAYS, isStartupRetryable, shouldWakeForStartupRetry } from '../lib/startup-retry.js'
-import { shouldPreWake, waitForForeground } from '../lib/wake-policy.js'
+import { canAutoWake, isNonChromixExtension, shouldPreWake, waitForForeground } from '../lib/wake-policy.js'
 import { wakeTarget } from '../lib/wake-target.js'
 
 assert.equal(isStartupRetryable({ ok: false, code: 'LOCAL_SCRIPT_SERVICE_UNAVAILABLE' }), true)
@@ -27,6 +27,22 @@ assert.equal(shouldPreWake({ polling: true, foreground: true }), false)
 assert.equal(shouldPreWake({ polling: true, foreground: false }), true)
 assert.equal(shouldPreWake({ polling: false, foreground: true }), true)
 assert.equal(shouldPreWake(null), true)
+// Desktop/Firefox extensions never report Chrome foreground and must not trigger Chrome wakes.
+assert.equal(shouldPreWake({ online: true, polling: true, foreground: false, extName: 'Firefox 139' }), false)
+assert.equal(shouldPreWake({ online: true, polling: true, foreground: false, extName: 'Google Chrome 145' }), false)
+assert.equal(shouldPreWake({ polling: true, foreground: false, extName: 'Chromix' }), true)
+// extPackage is bridge-wide state and can outlive the Chromix poll; extName identifies the current extension.
+assert.equal(shouldPreWake({ online: true, polling: true, foreground: false, extName: 'Firefox 139', extPackage: 'com.android.chrome' }), false)
+// A stale identity left by an offline desktop extension must not block the next Android Chrome wake.
+assert.equal(shouldPreWake({ online: false, polling: false, foreground: false, extName: 'Firefox 139' }), true)
+assert.equal(isNonChromixExtension({ online: true, extName: 'Firefox 139' }), true)
+assert.equal(isNonChromixExtension({ online: false, extName: 'Firefox 139' }), false)
+assert.equal(isNonChromixExtension({ online: true, extName: 'Chromix' }), false)
+assert.equal(isNonChromixExtension({}), false)
+assert.equal(canAutoWake({ online: true, extName: 'Firefox 139' }), false)
+assert.equal(canAutoWake({ online: false, extName: 'Firefox 139' }), true)
+assert.equal(canAutoWake({ online: true, extName: 'Chromix' }), true)
+assert.equal(canAutoWake({}), true)
 
 let simulated = 0
 const waits = []
