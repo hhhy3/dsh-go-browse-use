@@ -870,14 +870,13 @@ function startBridge(opts) {
       if (pairGuard.lockedUntil > now) {
         return send(res, 429, { error: 'pair locked', retryAfterSec: Math.ceil((pairGuard.lockedUntil - now) / 1000) });
       }
-      /* 自动配对（P0-1/P1-5）：必须带扩展 Origin —— 无 Origin 的请求
-       * （curl 等同机进程）不再算「非网页上下文」，一律走配对码。
-       * 放行条件：还没有任何实例，或面板开了自动配对窗口。
-       * 旧做法是面板自己调 /pair 换令牌再丢弃，反而把扩展堵死，已废弃。 */
+      /* 自动配对（P0-1/P1-5）：必须由用户在面板打开自动配对窗口，且带扩展
+       * Origin。Origin 只是客户端自报的头，本机其他进程可以伪造，因此不再
+       * 因为“还没有任何实例”就自动放行。窗口成功配对一个实例后立即关闭。 */
       const wantsAuto = body.code === '' || body.code == null || body.auto === true;
-      if (wantsAuto && isExtOrigin(origin)
-        && (Object.keys(TOKENS).length === 0 || state.autoPairUntil > now)) {
+      if (wantsAuto && isExtOrigin(origin) && state.autoPairUntil > now) {
         const token = mintToken(sid);
+        state.autoPairUntil = 0;
         log('自动配对 sid=' + sid);
         return send(res, 200, { ok: true, token, sid, auto: true, exp: TOKENS[token].exp });
       }

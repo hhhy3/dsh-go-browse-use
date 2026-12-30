@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const core = require('../bridge/bridge.cjs')
+const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-autopair-ci-'))
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer()
+    probe.once('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const port = probe.address().port
+      probe.close(() => resolve(port))
+    })
+  })
+}
+
+function postJson(port, pathname, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body)
+    const req = http.request({
+      host: '127.0.0.1', port, path: pathname, method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+        ...headers,
+      },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => {
+        let json = null
+        try { json = text ? JSON.parse(text) : null } catch { /* leave null */ }
+        resolve({ status: res.statusCode, json })
+      })
+    })
+    req.on('error', reject)
+    req.end(payload)
+  })
+}
+
+let bridge = null
+try {
+  const port = await freePort()
+  bridge = await core.startBridge({
+    port, host: '127.0.0.1', dataDir: WORK, unref: true, log: () => {},
+  })
+  const origin = 'chrome-extension://chromix-ci'
+  const auto = { sid: 'ci', auto: true }
+  const pair = (code = '') => postJson(port, '/pair', { ...auto, code }, { origin })
+
+  const denied = await pair()
+  assert.equal(denied.status, 403, 'auto-pair must require a user-opened window')
+
+  bridge.openAutoPairWindow(5000)
+  const allowed = await pair()
+  assert.equal(allowed.status, 200)
+  assert.ok(allowed.json?.token, 'window pairing must return a token')
+
+  const second = await pair()
+  assert.equal(second.status, 403, 'a successful window pairing must close the window')
+} finally {
+  if (bridge) await bridge.close()
+  fs.rmSync(WORK, { recursive: true, force: true })
+}
+
+console.log('auto-pair CI passed')
