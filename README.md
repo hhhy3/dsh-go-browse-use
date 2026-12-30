@@ -3,6 +3,8 @@
 把桥接服务塞进 dsh-go 引擎，让助手在对话里直接驱动手机上的浏览器 —— Firefox 与支持扩展的 Chromium 系（Vivaldi / Edge 等）都行。输出是同一个 `browser` 工具。
 
 > **Android Chrome（A1）**：在 DSH Go 中配合 Chromix 的虚拟扩展时，Chrome 不需要安装独立浏览器扩展。首次在「浏览器桥接」面板打开桥接后，点一次「自动配对」，Chromix 会自动连上；配对窗口成功一次后立即关闭。配对码仍可用于桌面浏览器扩展。
+>
+> **Chrome 渠道**：支持正式版、Beta 和 Dev（`com.android.chrome` / `com.chrome.beta` / `com.chrome.dev`）。Chromix 会在扩展心跳里上报实际包名，唤醒时优先打开同一个渠道；同时装多个渠道时，也会记住上次成功唤醒的渠道。
 
 ## 它解决什么
 

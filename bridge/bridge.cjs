@@ -359,6 +359,9 @@ function startBridge(opts) {
     lastBadOrigin: null,
     extVer: null,
     extName: null,
+    /* 宿主浏览器包名：Android Chromix 随 /poll 上报（Chrome stable/beta/dev），
+     * 供 DSH Go 唤醒时选择同一渠道；桌面扩展不上报。 */
+    extPackage: null,
     lastPollToken: null,
     /* 操作日志：最近 N 条命令的「时间 · 命令 · 结果」。
      * 面板底部那块固定高度的文本块直接显示它 —— 既有记录，
@@ -539,6 +542,7 @@ function startBridge(opts) {
       lastBadOrigin: state.lastBadOrigin,
       extVer: state.extVer,
       extName: state.extName,
+      extPackage: state.extPackage,
       /* 版本协商（P2-1）：扩展低于 MIN_EXT_VER 时标出来，
        * 免得旧扩展连上新插件、新命令逐条报 unknown cmd 还没人知道为什么。 */
       minExtVer: MIN_EXT_VER,
@@ -563,6 +567,7 @@ function startBridge(opts) {
       sid: h.sid,
       extVer: h.extVer,
       extName: h.extName,
+      extPackage: h.extPackage,
       uptimeSec: h.uptimeSec,
     };
   }
@@ -942,6 +947,8 @@ function startBridge(opts) {
       if (ev) state.extVer = String(ev).slice(0, 16);
       const en = url.searchParams.get('n');
       if (en) state.extName = String(en).slice(0, 40);
+      const pkg = url.searchParams.get('pkg');
+      if (pkg && /^[A-Za-z0-9_.]{1,80}$/.test(pkg)) state.extPackage = pkg;
       const fg = url.searchParams.get('fg');
       if (fg === '1' || fg === '0') state.foreground = fg === '1';
       /* 给实例起个人能看懂的名字：浏览器 + 版本 + 配对日期。

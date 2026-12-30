@@ -64,6 +64,36 @@ try {
   assert.equal(allowed.status, 200)
   assert.ok(allowed.json?.token, 'window pairing must return a token')
 
+  const poll = await new Promise((resolve, reject) => {
+    const probe = http.request({
+      host: '127.0.0.1', port,
+      path: '/poll?sid=ci&v=1.16.0&n=Chromix&fg=1&pkg=com.chrome.beta',
+      method: 'GET',
+      headers: { origin, 'x-bb-token': allowed.json.token },
+    }, (res) => {
+      res.resume()
+      res.on('end', () => resolve({ status: res.statusCode }))
+    })
+    probe.on('error', reject)
+    probe.setTimeout(600, () => { probe.destroy(); resolve({ timeout: true }) })
+    probe.end()
+  })
+  assert.equal(poll.timeout, true, 'poll should stay pending when no command is queued')
+  const health = await new Promise((resolve, reject) => {
+    const probe = http.request({
+      host: '127.0.0.1', port, path: '/health', method: 'GET',
+      headers: { origin, 'x-bb-token': allowed.json.token },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve(JSON.parse(text)))
+    })
+    probe.on('error', reject)
+    probe.end()
+  })
+  assert.equal(health.extPackage, 'com.chrome.beta')
+
   const second = await pair()
   assert.equal(second.status, 403, 'a successful window pairing must close the window')
 } finally {

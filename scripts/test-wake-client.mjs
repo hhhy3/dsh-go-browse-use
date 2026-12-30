@@ -12,7 +12,7 @@ const server = net.createServer((socket) => {
     if (!buffer.includes('\n')) return
     const command = buffer.trim()
     if (command === 'ping') socket.end('{"ok":true,"pong":true}\n')
-    else if (command === 'wake') socket.end('{"ok":true}\n')
+    else if (command === 'wake' || command.startsWith('wake ')) socket.end('{"ok":true}\n')
     else socket.end('{"ok":false,"error":"unknown"}\n')
   })
 })
@@ -28,6 +28,8 @@ try {
   assert.equal(ping.pong, true)
   assert.equal(await probeWakeChannel({ socketPath, timeoutMs: 1000 }), true)
   assert.equal(await wakeChrome({ socketPath, timeoutMs: 1000 }), true)
+  assert.equal(await wakeChrome({ socketPath, timeoutMs: 1000, packageName: 'com.chrome.beta' }), true)
+  assert.equal(await wakeChrome({ socketPath, timeoutMs: 1000, packageName: 'bad\nvalue' }), true)
 
   const missing = '\0chromix.wake.ci.missing.' + process.pid + '.' + Date.now()
   const absent = await requestWake('ping', { socketPath: missing, timeoutMs: 300 })
