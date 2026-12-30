@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { isStartupRetryable, shouldWakeForStartupRetry } from '../lib/startup-retry.js'
+import { STARTUP_RETRY_DELAYS, isStartupRetryable, shouldWakeForStartupRetry } from '../lib/startup-retry.js'
 import { shouldPreWake, waitForForeground } from '../lib/wake-policy.js'
 
 assert.equal(isStartupRetryable({ ok: false, code: 'LOCAL_SCRIPT_SERVICE_UNAVAILABLE' }), true)
@@ -16,6 +16,8 @@ assert.equal(shouldWakeForStartupRetry({ ok: false, code: 'NO_TABS' }, { polling
 assert.equal(shouldWakeForStartupRetry({ ok: false, code: 'NO_TABS' }, { polling: true, foreground: false }), true)
 assert.equal(shouldWakeForStartupRetry({ ok: false, code: 'LOCAL_SCRIPT_SERVICE_UNAVAILABLE' }, null), true)
 assert.equal(shouldWakeForStartupRetry({ ok: true }, { polling: false, foreground: false }), false)
+assert.deepEqual(STARTUP_RETRY_DELAYS, [200, 400, 600, 800])
+assert.equal(STARTUP_RETRY_DELAYS.reduce((sum, delay) => sum + delay, 0), 2000)
 
 assert.equal(shouldPreWake({ polling: true, foreground: true }), false)
 assert.equal(shouldPreWake({ polling: true, foreground: false }), true)
