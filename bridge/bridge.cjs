@@ -287,14 +287,33 @@ function startBridge(opts) {
     return { code: PAIR.code, expiresInSec: Math.max(0, Math.round((PAIR.exp - Date.now()) / 1000)) };
   }
 
-  function mintToken(sid) {
+  function tokenInfo(body) {
+    const info = {};
+    const name = String(body?.name || body?.n || '').trim();
+    if (name) info.browser = name.slice(0, 40);
+    const ver = String(body?.ver || body?.v || '').trim();
+    if (ver) info.ver = ver.slice(0, 16);
+    const pkg = String(body?.pkg || '').trim();
+    if (/^[A-Za-z0-9_.]{1,80}$/.test(pkg)) info.pkg = pkg;
+    return info;
+  }
+  function mintToken(sid, info) {
     const tok = crypto.randomBytes(24).toString('hex');
     const now = Date.now();
+    const meta = info || {};
+    const name = meta.browser || '';
+    const ver = meta.ver ? ' ' + meta.ver : '';
+    const day = new Date(now).toISOString().slice(5, 10).replace('-', '/');
     TOKENS[tok] = {
       sid: String(sid || 'unknown').slice(0, 64),
       createdAt: new Date(now).toISOString(),
       exp: now + TOKEN_TTL_MS,
-      label: '未命名实例 ' + String(sid || '?').slice(0, 6),
+      /* Desktop extensions don't send identity at /pair; the poll loop
+       * upgrades this label once it reports extName/extVer. */
+      label: name ? name + ver + ' · ' + day : '未命名实例 ' + String(sid || '?').slice(0, 6),
+      browser: name,
+      ver: meta.ver || '',
+      pkg: meta.pkg || '',
     };
     store.saveTokens(TOKENS);
     return tok;
@@ -879,8 +898,9 @@ function startBridge(opts) {
        * Origin。Origin 只是客户端自报的头，本机其他进程可以伪造，因此不再
        * 因为“还没有任何实例”就自动放行。窗口成功配对一个实例后立即关闭。 */
       const wantsAuto = body.code === '' || body.code == null || body.auto === true;
+      const info = tokenInfo(body);
       if (wantsAuto && isExtOrigin(origin) && state.autoPairUntil > now) {
-        const token = mintToken(sid);
+        const token = mintToken(sid, info);
         state.autoPairUntil = 0;
         log('自动配对 sid=' + sid);
         return send(res, 200, { ok: true, token, sid, auto: true, exp: TOKENS[token].exp });
@@ -896,7 +916,7 @@ function startBridge(opts) {
       pairGuard.fails = 0;
       PAIR.used = true;
       store.savePair(PAIR);
-      const token = mintToken(sid);
+      const token = mintToken(sid, info);
       log('配对成功 sid=' + sid);
       return send(res, 200, { ok: true, token, sid, exp: TOKENS[token].exp });
     }
@@ -912,7 +932,7 @@ function startBridge(opts) {
     if (p === '/tokens' && req.method === 'GET') {
       const list = Object.entries(TOKENS).map(([tok, m]) => ({
         token: tok.slice(0, 10) + '…', sid: m.sid, label: m.label, createdAt: m.createdAt,
-        browser: m.browser || '', ver: m.ver || '',
+        browser: m.browser || '', ver: m.ver || '', pkg: m.pkg || '',
         online: isOnline() && state.lastPollToken === tok,
       }));
       return send(res, 200, { count: list.length, tokens: list });
@@ -921,11 +941,14 @@ function startBridge(opts) {
     if (p === '/rotate' && req.method === 'POST') {
       /* 轮换：拿有效旧令牌换一枚新的，旧令牌当场作废。
        * 扩展在令牌快到期或收到 401 时调用，不用重新输入配对码。 */
+      let body = {};
+      try { body = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
       const oldTok = req.headers['x-bb-token'];
       const meta = TOKENS[oldTok] || {};
       delete TOKENS[oldTok];
       store.saveTokens(TOKENS);
-      const token = mintToken(meta.sid || state.sid || 'rotate');
+      const info = Object.assign({}, tokenInfo(meta), tokenInfo(body));
+      const token = mintToken(meta.sid || state.sid || 'rotate', info);
       log('令牌轮换 ' + String(oldTok).slice(0, 10) + '… → ' + token.slice(0, 10) + '…');
       return send(res, 200, { ok: true, token, sid: TOKENS[token].sid, exp: TOKENS[token].exp });
     }
@@ -1104,7 +1127,9 @@ function startBridge(opts) {
         tokensList: () => Object.entries(TOKENS).map(([tok, m]) => ({
           token: tok.slice(0, 10) + '…',
           sid: m.sid, label: m.label, createdAt: m.createdAt,
+          browser: m.browser || '', ver: m.ver || '', pkg: m.pkg || '',
         })),
+        sanitizeResult,
         jar: { summary: jar.summary, clear: jar.clear, fetch: jarFetch },
         openAutoPairWindow,
         sink,

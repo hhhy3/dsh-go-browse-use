@@ -1,12 +1,12 @@
 {
   "name": "dsh-go-browse-use",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
     "test": "node scripts/smoke.mjs",
     "test:wake": "node scripts/wake-acceptance.mjs",
-    "test:ci": "node --check lib/index.js && node --check bridge/bridge.cjs && node scripts/test-policy.mjs && node scripts/test-wake-client.mjs && node scripts/test-auto-pair.mjs && node scripts/test-wake-acceptance.mjs"
+    "test:ci": "node --check lib/index.js && node --check lib/rpc-provider.js && node --check bridge/bridge.cjs && node scripts/test-policy.mjs && node scripts/test-wake-client.mjs && node scripts/test-auto-pair.mjs && node scripts/test-rpc-provider.mjs && node scripts/test-wake-acceptance.mjs"
   },
   "dsh": {
     "bundle": {

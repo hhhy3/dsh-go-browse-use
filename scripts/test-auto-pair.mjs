@@ -94,8 +94,45 @@ try {
   })
   assert.equal(health.extPackage, 'com.chrome.beta')
 
+  /* B1: Chromix reports its channel on /rotate; the new token must keep
+   * identity metadata so the plugin can route to the matching RPC port. */
+  const rotated = await new Promise((resolve, reject) => {
+    const payload = JSON.stringify({ name: 'Chromix', ver: '1.16.0', pkg: 'com.chrome.beta' })
+    const req = http.request({
+      host: '127.0.0.1', port, path: '/rotate', method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+        'x-bb-token': allowed.json.token,
+      },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(text) }))
+    })
+    req.on('error', reject)
+    req.end(payload)
+  })
+  assert.equal(rotated.status, 200)
+  const tokensAfterRotate = JSON.parse(fs.readFileSync(path.join(WORK, 'tokens.json'), 'utf8'))
+  assert.equal(tokensAfterRotate[allowed.json.token], undefined, 'old token is revoked by rotation')
+  const meta = tokensAfterRotate[rotated.json.token]
+  assert.equal(meta.browser, 'Chromix')
+  assert.equal(meta.ver, '1.16.0')
+  assert.equal(meta.pkg, 'com.chrome.beta')
+
   const second = await pair()
   assert.equal(second.status, 403, 'a successful window pairing must close the window')
+
+  /* B1: the plugin sanitizer is exported so direct Chromix RPC results go
+   * through the same cookie-jar absorption as A1 bridge results. */
+  const sanitized = bridge.sanitizeResult('cookies.jar', {
+    url: 'https://example.test/', pairs: [{ name: 'sid', value: 'top-secret' }],
+  }, {})
+  assert.equal('pairs' in sanitized, false)
+  assert.deepEqual(sanitized.jar.names, ['sid'])
+  assert.equal(JSON.stringify(sanitized).includes('top-secret'), false)
 } finally {
   if (bridge) await bridge.close()
   fs.rmSync(WORK, { recursive: true, force: true })
