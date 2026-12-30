@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { isStartupRetryable } from '../lib/startup-retry.js'
-import { shouldPreWake } from '../lib/wake-policy.js'
+import { shouldPreWake, waitForForeground } from '../lib/wake-policy.js'
 
 assert.equal(isStartupRetryable({ ok: false, code: 'LOCAL_SCRIPT_SERVICE_UNAVAILABLE' }), true)
 assert.equal(isStartupRetryable({ ok: false, code: 'NO_FOREGROUND_WINDOW' }), true)
@@ -16,5 +16,25 @@ assert.equal(shouldPreWake({ polling: true, foreground: true }), false)
 assert.equal(shouldPreWake({ polling: true, foreground: false }), true)
 assert.equal(shouldPreWake({ polling: false, foreground: true }), true)
 assert.equal(shouldPreWake(null), true)
+
+let simulated = 0
+const waits = []
+const ready = await waitForForeground({
+  health: async () => ({ foreground: simulated >= 50 }),
+  sleep: async (ms) => { waits.push(ms); simulated += ms },
+  now: () => simulated,
+})
+assert.equal(ready.foreground, true)
+assert.deepEqual(waits, [25, 25])
+
+simulated = 0
+waits.length = 0
+const notReady = await waitForForeground({
+  health: async () => ({ foreground: false }),
+  sleep: async (ms) => { waits.push(ms); simulated += ms },
+  now: () => simulated,
+})
+assert.equal(notReady.foreground, false)
+assert.equal(waits.length, 10)
 
 console.log('policy CI passed')
