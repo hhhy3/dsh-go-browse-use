@@ -97,7 +97,7 @@ try {
   /* B1: Chromix reports its channel on /rotate; the new token must keep
    * identity metadata so the plugin can route to the matching RPC port. */
   const rotated = await new Promise((resolve, reject) => {
-    const payload = JSON.stringify({ name: 'Chromix', ver: '1.16.0', pkg: 'com.chrome.beta' })
+    const payload = JSON.stringify({ name: 'Chromix', ver: '1.16.0', appVer: '0.4.126', pkg: 'com.chrome.beta' })
     const req = http.request({
       host: '127.0.0.1', port, path: '/rotate', method: 'POST',
       headers: {
@@ -121,6 +121,10 @@ try {
   assert.equal(meta.browser, 'Chromix')
   assert.equal(meta.ver, '1.16.0')
   assert.equal(meta.pkg, 'com.chrome.beta')
+  /* Application version is stored separately from the protocol capability
+   * version so the panel can show "Chromix 0.4.126" without changing the
+   * minimum-extension-version check. */
+  assert.equal(meta.appVer, '0.4.126')
 
   /* B1 recovery: a token whose TTL elapsed while the phone was off can be
    * exchanged for a new one during the grace window, without re-pairing. */

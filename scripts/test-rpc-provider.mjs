@@ -10,7 +10,7 @@ const tokensFile = path.join(WORK, 'tokens.json')
 fs.writeFileSync(tokensFile, JSON.stringify({
   old: { sid: 'chromix-old', browser: 'Chromix', ver: '1.16.0', createdAt: '2026-12-29T00:00:00.000Z' },
   stable: {
-    sid: 'chromix-stable', browser: 'Chromix', ver: '1.16.0', pkg: 'com.android.chrome',
+    sid: 'chromix-stable', browser: 'Chromix', ver: '1.16.0', appVer: '0.4.126', pkg: 'com.android.chrome',
     createdAt: '2026-12-30T00:00:00.000Z', exp: Date.now() + 3600_000,
   },
   beta: {
@@ -43,7 +43,7 @@ fs.writeFileSync(legacyFile, JSON.stringify({
 assert.equal(findChromixToken(legacyFile), null)
 
 const seen = []
-let health = { authorized: true, pkg: 'com.chrome.beta', version: '1.16.0', foreground: true, served: 3, lastCommand: 'tabs.list', lastCommandAt: Date.now(), sid: 'chromix-beta' }
+let health = { authorized: true, pkg: 'com.chrome.beta', version: '1.16.0', appVersion: '0.4.126', foreground: true, served: 3, lastCommand: 'tabs.list', lastCommandAt: Date.now(), sid: 'chromix-beta' }
 const server = http.createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => { body += chunk })
@@ -117,6 +117,7 @@ assert.equal(h.foreground, true)
 assert.equal(h.extName, 'Chromix')
 assert.equal(h.extPackage, 'com.chrome.beta')
 assert.equal(h.extVer, '1.16.0')
+assert.equal(h.appVer, '0.4.126', 'real Chromix version is reported separately from protocol version')
 assert.equal(h.rpcPort, port)
 assert.equal(h.sid, 'chromix-beta')
 

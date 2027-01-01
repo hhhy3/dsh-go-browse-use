@@ -297,6 +297,10 @@ function startBridge(opts) {
     if (name) info.browser = name.slice(0, 40);
     const ver = String(body?.ver || body?.v || '').trim();
     if (ver) info.ver = ver.slice(0, 16);
+    /* Real application version (e.g. Chromix 0.4.126), separate from the
+     * bridge protocol capability version in 'ver'. */
+    const appVer = String(body?.appVer || '').trim();
+    if (appVer) info.appVer = appVer.slice(0, 16);
     const pkg = String(body?.pkg || '').trim();
     if (/^[A-Za-z0-9_.]{1,80}$/.test(pkg)) info.pkg = pkg;
     return info;
@@ -317,6 +321,7 @@ function startBridge(opts) {
       label: name ? name + ver + ' · ' + day : '未命名实例 ' + String(sid || '?').slice(0, 6),
       browser: name,
       ver: meta.ver || '',
+      appVer: meta.appVer || '',
       pkg: meta.pkg || '',
     };
     store.saveTokens(TOKENS);
@@ -987,7 +992,7 @@ function startBridge(opts) {
       const authTok = String(req.headers['x-bb-token'] || '');
       const list = Object.entries(TOKENS).map(([tok, m]) => ({
         token: tok.slice(0, 10) + '…', sid: m.sid, label: m.label, createdAt: m.createdAt,
-        browser: m.browser || '', ver: m.ver || '', pkg: m.pkg || '',
+        browser: m.browser || '', ver: m.ver || '', appVer: m.appVer || '', pkg: m.pkg || '',
         current: tok === authTok,
         online: isOnline() && state.lastPollToken === tok,
       }));
@@ -1175,7 +1180,7 @@ function startBridge(opts) {
         tokensList: () => Object.entries(TOKENS).map(([tok, m]) => ({
           token: tok.slice(0, 10) + '…',
           sid: m.sid, label: m.label, createdAt: m.createdAt,
-          browser: m.browser || '', ver: m.ver || '', pkg: m.pkg || '',
+          browser: m.browser || '', ver: m.ver || '', appVer: m.appVer || '', pkg: m.pkg || '',
           expired: !!(m.exp && Date.now() > m.exp),
         })),
         sanitizeResult,
