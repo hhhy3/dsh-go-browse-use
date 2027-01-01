@@ -125,6 +125,7 @@ try {
    * version so the panel can show "Chromix 0.4.126" without changing the
    * minimum-extension-version check. */
   assert.equal(meta.appVer, '0.4.126')
+  assert.match(meta.label, /^Chromix 0\.4\.126 · /, 'token label shows the app version, not the protocol version')
 
   /* B1 recovery: a token whose TTL elapsed while the phone was off can be
    * exchanged for a new one during the grace window, without re-pairing. */

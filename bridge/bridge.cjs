@@ -310,7 +310,10 @@ function startBridge(opts) {
     const now = Date.now();
     const meta = info || {};
     const name = meta.browser || '';
-    const ver = meta.ver ? ' ' + meta.ver : '';
+    /* Show the real app version (Chromix 0.4.126) when reported; keep the
+     * protocol capability version in meta.ver for compatibility checks. */
+    const shownVer = meta.appVer || meta.ver;
+    const ver = shownVer ? ' ' + shownVer : '';
     const day = new Date(now).toISOString().slice(5, 10).replace('-', '/');
     TOKENS[tok] = {
       sid: String(sid || 'unknown').slice(0, 64),
