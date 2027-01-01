@@ -17,7 +17,7 @@ cd /root/workspace/bb && node bb.js text
 有了它之后，开关打开时桥接随引擎自启，助手直接调 `browser` 工具：
 
 ```
-browser({ action: 'tabs' })
+browser({ action: 'tabs' })   # 默认摘要前 30 个；limit 可调，最大 500
 browser({ action: 'text', tab: '3' })
 browser({ action: 'click', selector: '#submit' })
 ```
