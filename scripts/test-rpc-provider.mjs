@@ -21,14 +21,19 @@ fs.writeFileSync(tokensFile, JSON.stringify({
 }))
 
 assert.equal(rpcPortForPackage('com.android.chrome'), 8791)
-assert.equal(rpcPortForPackage('com.chrome.beta'), 8792)
-assert.equal(rpcPortForPackage('com.chrome.dev'), 8793)
+assert.equal(rpcPortForPackage('com.chrome.beta'), 8794)
+assert.equal(rpcPortForPackage('com.chrome.dev'), 8795)
 
 const picked = findChromixToken(tokensFile)
 assert.equal(picked.pkg, 'com.chrome.beta', 'newest Chromix token with channel metadata is used')
-assert.equal(picked.port, 8792)
+assert.equal(picked.port, 8794)
 assert.equal(picked.token, 'beta')
-assert.equal(findChromixToken(tokensFile, Date.now() + 7200_000), null, 'expired tokens are ignored')
+/* An expired token stays visible during the 7-day renewal grace, marked so
+ * the UI can say Chrome will renew it rather than claiming "not paired". */
+const expired = findChromixToken(tokensFile, Date.now() + 7200_000)
+assert.equal(expired.pkg, 'com.chrome.beta')
+assert.equal(expired.expired, true)
+assert.equal(findChromixToken(tokensFile, Date.now() + 8 * 24 * 3600_000), null, 'tokens past the grace window are ignored')
 
 /* An old A1 token without pkg must not switch the plugin to RPC. */
 const legacyFile = path.join(WORK, 'legacy.json')
@@ -151,6 +156,12 @@ await cancelSeen
 const cancelBody = seen.find((x) => x.url === '/cancel').body
 assert.equal(cancelBody.id.startsWith('r'), true)
 
+health = { authorized: false, auth: 'token-expired', pkg: 'com.chrome.beta', version: '1.16.0' }
+const needsRenewal = await provider.health()
+assert.equal(needsRenewal.online, false)
+assert.equal(needsRenewal.needsRenewal, true)
+assert.equal(needsRenewal.paired, 1)
+
 health = { authorized: false, auth: 'bad-token', pkg: 'com.chrome.beta', version: '1.16.0' }
 const bad = await provider.health()
 assert.equal(bad.online, false)
@@ -172,6 +183,35 @@ assert.equal(frozenHealth.paired, 1)
 assert.equal(frozenHealth.polling, false)
 assert.equal(frozenHealth.error, 'timeout')
 assert.equal(frozenHealth.extPackage, 'com.chrome.beta')
+
+/* If Chromix's RPC is reachable and says token-expired while the token file
+ * entry is still inside the grace window, the provider must advertise renewal
+ * (and not let rpc() even try a doomed request). */
+const expiringFile = path.join(WORK, 'expiring.json')
+const expiredTok = 'expired-1'
+fs.writeFileSync(expiringFile, JSON.stringify({ [expiredTok]: {
+  sid: 'chromix-expired', browser: 'Chromix', ver: '1.16.0', pkg: 'com.android.chrome',
+  createdAt: '2026-12-01T00:00:00.000Z', exp: Date.now() - 60_000,
+} }))
+const expiredFetch = []
+const expiredProvider = createRpcProvider({
+  tokensFile: expiringFile,
+  sanitize: () => ({}),
+  portFor: () => port,
+  fetchImpl: async (url, opts) => {
+    expiredFetch.push(url)
+    return { status: 200, text: async () => JSON.stringify({ authorized: false, auth: 'token-expired', foreground: false }) }
+  },
+})
+const expiredHealth = await expiredProvider.health()
+assert.equal(expiredHealth.needsRenewal, true)
+assert.equal(expiredHealth.paired, 1)
+const expiredRpc = await expiredProvider.rpc('page.info', {}, 1000)
+assert.equal(expiredRpc.ok, false)
+assert.equal(expiredRpc.code, 'AUTH')
+assert.equal(expiredFetch.some((u) => u.endsWith('/rpc')), false, 'expired token is not sent to /rpc')
+const renewed = findChromixToken(expiringFile, Date.now() + 8 * 24 * 3600_000)
+assert.equal(renewed, null)
 
 /* Without a B1 token the provider reports offline instead of crashing. */
 fs.writeFileSync(tokensFile, JSON.stringify({}))

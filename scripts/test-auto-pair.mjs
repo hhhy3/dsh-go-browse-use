@@ -122,11 +122,58 @@ try {
   assert.equal(meta.ver, '1.16.0')
   assert.equal(meta.pkg, 'com.chrome.beta')
 
+  /* B1 recovery: a token whose TTL elapsed while the phone was off can be
+   * exchanged for a new one during the grace window, without re-pairing. */
+  const expiredToken = rotated.json.token
+  const tokenPath = path.join(WORK, 'tokens.json')
+  assert.equal(bridge.__expireToken(expiredToken, Date.now() - 60_000), true)
+  /* An ordinary authenticated request with an expired token is rejected with
+   * token-expired, but the entry must remain so the client can still rotate. */
+  const staleHealth = await new Promise((resolve) => {
+    const probe = http.request({
+      host: '127.0.0.1', port, path: '/tokens', method: 'GET',
+      headers: { 'x-bb-token': expiredToken },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(text) }))
+    })
+    probe.end()
+  })
+  assert.equal(staleHealth.status, 403)
+  assert.equal(staleHealth.json.error, 'token-expired')
+  assert.ok(JSON.parse(fs.readFileSync(tokenPath, 'utf8'))[expiredToken], 'expired token is kept for rotation during grace')
+
+  const renew = await new Promise((resolve) => {
+    const payload = JSON.stringify({ name: 'Chromix', ver: '1.16.0', pkg: 'com.chrome.beta' })
+    const req = http.request({
+      host: '127.0.0.1', port, path: '/rotate', method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+        'x-bb-token': expiredToken,
+      },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(text) }))
+    })
+    req.end(payload)
+  })
+  assert.equal(renew.status, 200, 'expired token inside the grace window may rotate')
+  const afterRenew = JSON.parse(fs.readFileSync(tokenPath, 'utf8'))
+  assert.equal(afterRenew[expiredToken], undefined)
+  assert.equal(afterRenew[renew.json.token].pkg, 'com.chrome.beta')
+  assert.ok(afterRenew[renew.json.token].exp > Date.now())
+
+
   /* Chromix uses this marker to self-heal tokens minted by older plugins. */
   const listing = await new Promise((resolve, reject) => {
     const req = http.request({
       host: '127.0.0.1', port, path: '/tokens', method: 'GET',
-      headers: { 'x-bb-token': rotated.json.token },
+      headers: { 'x-bb-token': renew.json.token },
     }, (res) => {
       let text = ''
       res.setEncoding('utf8')
@@ -139,6 +186,30 @@ try {
   const current = listing.tokens.find((t) => t.current === true)
   assert.ok(current, 'listing marks the calling token')
   assert.equal(current.pkg, 'com.chrome.beta')
+
+  /* Past the grace window the token is purged and even /rotate refuses it. */
+  const victim = renew.json.token
+  assert.equal(bridge.__expireToken(victim, Date.now() - 8 * 24 * 3600_000), true)
+  const tooOld = await new Promise((resolve) => {
+    const payload = JSON.stringify({ name: 'Chromix', ver: '1.16.0', pkg: 'com.chrome.beta' })
+    const req = http.request({
+      host: '127.0.0.1', port, path: '/rotate', method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload),
+        'x-bb-token': victim,
+      },
+    }, (res) => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(text) }))
+    })
+    req.end(payload)
+  })
+  assert.equal(tooOld.status, 403)
+  assert.equal(tooOld.json.error, 'token-expired')
+  assert.equal(JSON.parse(fs.readFileSync(tokenPath, 'utf8'))[victim], undefined, 'token past grace is purged')
 
   const second = await pair()
   assert.equal(second.status, 403, 'a successful window pairing must close the window')

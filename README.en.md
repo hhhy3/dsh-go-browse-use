@@ -6,7 +6,7 @@ A browser bridge for dsh-go (DeepSeek Harness on mobile). It lets an AI assistan
 
 The plugin runs a bridge service in the dsh-go engine and registers the `browser` tool. The browser extensions execute commands inside Firefox and Chromium-based browsers. Both parts are required.
 
-> **Android Chrome (B1):** Chromix with B1 support (0.4.123+) serves a loopback RPC endpoint directly inside Chrome (Stable `127.0.0.1:8791`, Beta `8792`, Dev `8793`), and the plugin sends commands to it directly; no separate browser extension is needed inside Chrome. The plugin keeps `127.0.0.1:8790` only for pairing, token renewal and desktop-extension polling. After enabling the bridge in the DSH Go plugin panel, tap **Auto-pair** once and Chromix pairs automatically; the pairing window closes after one successful pairing. Pairing codes remain for desktop browser extensions.
+> **Android Chrome (B1):** Chromix with B1 support (0.4.123+) serves a loopback RPC endpoint directly inside Chrome (Stable `127.0.0.1:8791`, Beta `8794`, Dev `8795`), and the plugin sends commands to it directly; no separate browser extension is needed inside Chrome. The plugin keeps `127.0.0.1:8790` only for pairing, token renewal and desktop-extension polling. After enabling the bridge in the DSH Go plugin panel, tap **Auto-pair** once and Chromix pairs automatically; the pairing window closes after one successful pairing. Pairing codes remain for desktop browser extensions. Tokens renew for 7 days after expiry; only past that grace window is re-pairing required.
 >
 > **Chrome channels:** wake targets include stable, Beta and Dev (`com.android.chrome` / `com.chrome.beta` / `com.chrome.dev`). Chromix reports its actual package in RPC/pairing metadata, so wake prefers the same channel; if several are installed, the last successfully woken channel is remembered. Auto-wake applies to Chromix only; Firefox and desktop extensions do not trigger Chrome wake on the phone. Full Chromix adaptation remains based on Chrome Stable.
 
@@ -14,7 +14,7 @@ The plugin runs a bridge service in the dsh-go engine and registers the `browser
 
 | Component | Version | Distribution |
 |---|---|---|
-| Plugin (engine side) | 1.16.2 | npm `dsh-go-browse-use`; the legacy offline package in `plugin/` is still 1.13.0 |
+| Plugin (engine side) | 1.17.0 | npm `dsh-go-browse-use`; the legacy offline package in `plugin/` is still 1.13.0 |
 | Firefox extension | 1.15.0 | Firefox Add-ons; packages in `extensions/` |
 | Chromium extension | 1.15.0 | Edge Add-ons; packages in `extensions/` |
 

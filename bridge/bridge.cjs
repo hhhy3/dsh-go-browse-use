@@ -30,7 +30,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const POLL_WAIT_MS = 25000;
 const DEFAULT_RPC_TIMEOUT = 30000;
 const PAIR_TTL_MS = 10 * 60 * 1000;
@@ -64,6 +64,10 @@ function cmpVer(a, b) {
 /* 令牌寿命：到期后扩展必须重新换一枚，避免一枚令牌永久有效。
  * 扩展侧会在收到 token-expired 后自动重新配对。 */
 const TOKEN_TTL_MS = Number(process.env.BB_TOKEN_TTL_MS || 24 * 60 * 60 * 1000);
+/* Refresh grace: an expired token may still be exchanged once at /rotate for
+ * a fresh one, so a phone that was off for a day does not need re-pairing.
+ * After this window the token is purged and a new pairing is required. */
+const TOKEN_ROTATE_GRACE_MS = Number(process.env.BB_TOKEN_GRACE_MS || 7 * 24 * 60 * 60 * 1000);
 
 /* 值永远不出桥接进程的命令。结果在这里被剥掉字段，工具层也拿不到原值。
  * 这是最后一道闸：即使扩展被改坏、或者有人绕过工具直接调 /rpc，也拿不到。 */
@@ -318,12 +322,13 @@ function startBridge(opts) {
     store.saveTokens(TOKENS);
     return tok;
   }
-  /* 过期令牌就地清理，顺手把文件写回，免得 tokens.json 越积越大。 */
+  /* 超过宽限期才清理，宽限期内保留用于 /rotate 续期。 */
   function pruneExpired() {
     let n = 0;
     const now = Date.now();
     for (const tok of Object.keys(TOKENS)) {
-      if (TOKENS[tok].exp && now > TOKENS[tok].exp) { delete TOKENS[tok]; n++; }
+      const m = TOKENS[tok];
+      if (m && m.exp && now > m.exp + TOKEN_ROTATE_GRACE_MS) { delete TOKENS[tok]; n++; }
     }
     if (n) store.saveTokens(TOKENS);
     return n;
@@ -331,6 +336,24 @@ function startBridge(opts) {
   function tokenExpired(tok) {
     const m = TOKENS[tok];
     return !!(m && m.exp && Date.now() > m.exp);
+  }
+  function tokenPastGrace(tok) {
+    const m = TOKENS[tok];
+    return !!(m && m.exp && Date.now() > m.exp + TOKEN_ROTATE_GRACE_MS);
+  }
+  function activeTokenCount() {
+    const now = Date.now();
+    let n = 0;
+    for (const m of Object.values(TOKENS)) if (!(m && m.exp && now > m.exp)) n++;
+    return n;
+  }
+  function recoverableCount() {
+    const now = Date.now();
+    let n = 0;
+    for (const m of Object.values(TOKENS)) {
+      if (m && m.exp && now > m.exp && now <= m.exp + TOKEN_ROTATE_GRACE_MS) n++;
+    }
+    return n;
   }
   function revokeToken(pref) {
     if (pref === 'all') {
@@ -515,7 +538,10 @@ function startBridge(opts) {
     }
     const tok = req.headers['x-bb-token'];
     if (!tok || !TOKENS[tok]) return 'bad-token';
-    if (tokenExpired(tok)) { delete TOKENS[tok]; store.saveTokens(TOKENS); return 'token-expired'; }
+    /* Keep an expired token in the store during the grace window: /rotate is
+     * the only route that accepts it, and that is how a client that missed
+     * its pre-expiry rotation recovers without a new pairing. */
+    if (tokenExpired(tok)) return 'token-expired';
     return null;
   }
 
@@ -525,7 +551,7 @@ function startBridge(opts) {
     if (!ref) return false;
     if (Date.now() - ref > 90000) return false;
     if (state.lastAuthFailAt > ref) return false;
-    return Object.keys(TOKENS).length > 0;
+    return activeTokenCount() > 0;
   }
 
   function flushWaiter() {
@@ -546,7 +572,8 @@ function startBridge(opts) {
       online: isOnline(),
       polling: !!state.polling,
       foreground: !!state.foreground,
-      paired: Object.keys(TOKENS).length,
+      paired: activeTokenCount(),
+      recoverable: recoverableCount(),
       served: state.served,
       queued: state.queue.length,
       pending: state.pending.size,
@@ -582,6 +609,7 @@ function startBridge(opts) {
       online: h.online,
       polling: h.polling,
       paired: h.paired,
+      recoverable: h.recoverable || 0,
       served: h.served,
       sid: h.sid,
       extVer: h.extVer,
@@ -921,6 +949,32 @@ function startBridge(opts) {
       return send(res, 200, { ok: true, token, sid, exp: TOKENS[token].exp });
     }
 
+    /* Rotation must also work for a token whose TTL elapsed while the phone
+     * was off. That is the only endpoint allowed to accept an expired token,
+     * and only within TOKEN_ROTATE_GRACE_MS. */
+    if (p === '/rotate' && req.method === 'POST') {
+      const origin = req.headers.origin;
+      if (origin && !isExtOrigin(origin)) return send(res, 403, { error: 'bad-origin' });
+      let body = {};
+      try { body = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+      const oldTok = req.headers['x-bb-token'];
+      const meta = oldTok ? TOKENS[oldTok] : null;
+      if (!meta) return send(res, 403, { error: 'bad-token' });
+      if (tokenPastGrace(oldTok)) {
+        delete TOKENS[oldTok];
+        store.saveTokens(TOKENS);
+        return send(res, 403, { error: 'token-expired' });
+      }
+      const wasExpired = tokenExpired(oldTok);
+      delete TOKENS[oldTok];
+      store.saveTokens(TOKENS);
+      const info = Object.assign({}, tokenInfo(meta), tokenInfo(body));
+      const token = mintToken(meta.sid || state.sid || 'rotate', info);
+      log((wasExpired ? '过期令牌续期 ' : '令牌轮换 ')
+        + String(oldTok).slice(0, 10) + '… → ' + token.slice(0, 10) + '…');
+      return send(res, 200, { ok: true, token, sid: TOKENS[token].sid, exp: TOKENS[token].exp });
+    }
+
     const bad = authOk(req);
     if (bad) {
       if (p === '/poll') { state.polling = false; state.lastAuthFailAt = Date.now(); }
@@ -938,21 +992,6 @@ function startBridge(opts) {
         online: isOnline() && state.lastPollToken === tok,
       }));
       return send(res, 200, { count: list.length, tokens: list });
-    }
-
-    if (p === '/rotate' && req.method === 'POST') {
-      /* 轮换：拿有效旧令牌换一枚新的，旧令牌当场作废。
-       * 扩展在令牌快到期或收到 401 时调用，不用重新输入配对码。 */
-      let body = {};
-      try { body = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
-      const oldTok = req.headers['x-bb-token'];
-      const meta = TOKENS[oldTok] || {};
-      delete TOKENS[oldTok];
-      store.saveTokens(TOKENS);
-      const info = Object.assign({}, tokenInfo(meta), tokenInfo(body));
-      const token = mintToken(meta.sid || state.sid || 'rotate', info);
-      log('令牌轮换 ' + String(oldTok).slice(0, 10) + '… → ' + token.slice(0, 10) + '…');
-      return send(res, 200, { ok: true, token, sid: TOKENS[token].sid, exp: TOKENS[token].exp });
     }
 
     if (p === '/revoke' && req.method === 'POST') {
@@ -1122,6 +1161,13 @@ function startBridge(opts) {
         /* 测试钩子：伪造心跳/轮询状态，好验证快速失败那条路。
          * 生产代码不会调它。 */
         __setState: setState,
+        /* Test hook: move one live token's expiry without waiting a day. */
+        __expireToken: (tok, exp) => {
+          if (!TOKENS[tok]) return false;
+          TOKENS[tok].exp = Number(exp) || (Date.now() - 1000);
+          store.saveTokens(TOKENS);
+          return true;
+        },
         currentPairCode,
         genPairCode,
         revokeToken,
@@ -1130,6 +1176,7 @@ function startBridge(opts) {
           token: tok.slice(0, 10) + '…',
           sid: m.sid, label: m.label, createdAt: m.createdAt,
           browser: m.browser || '', ver: m.ver || '', pkg: m.pkg || '',
+          expired: !!(m.exp && Date.now() > m.exp),
         })),
         sanitizeResult,
         jar: { summary: jar.summary, clear: jar.clear, fetch: jarFetch },
